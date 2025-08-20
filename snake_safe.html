@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لعبة الثعبان — Snake (Safe Storage)</title>
+  <style>
+    body{margin:0;background:#0b0e1a;color:#e8ecf1;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    .wrap{min-height:100vh;display:grid;place-items:center;padding:20px}
+    .card{width:min(92vw,540px);background:#121528;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:16px}
+    h1{margin:0 0 8px;font-size:18px}
+    .hud{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;margin-bottom:10px}
+    .hud div,.hud button{background:#171a2b;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px}
+    .hud button{cursor:pointer}
+    canvas{display:block;width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:#0b0e1a}
+    .hint{color:#9aa4b2;font-size:12px;margin-top:8px}
+    .overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+    .banner{background:rgba(10,12,22,.7);border:1px solid rgba(255,255,255,.14);padding:14px 16px;border-radius:12px;text-align:center;backdrop-filter:blur(6px);pointer-events:auto}
+    .danger{color:#ff6b6b;font-weight:800}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>لعبة الثعبان — Snake</h1>
+      <div class="hud">
+        <div>النقاط: <span id="score">0</span></div>
+        <div>الأعلى: <span id="best">0</span></div>
+        <button id="restartBtn">إعادة</button>
+      </div>
+      <div style="position:relative">
+        <canvas id="game" width="480" height="480" aria-label="لوحة اللعبة"></canvas>
+        <div class="overlay" id="overlay" hidden>
+          <div class="banner">
+            <h2 id="stateTitle">انتهت اللعبة</h2>
+            <p id="stateMsg"></p>
+            <button id="overlayBtn">إعادة</button>
+          </div>
+        </div>
+      </div>
+      <div class="hint">التحكم: الأسهم/WASD — إيقاف: Space — إعادة: Enter. إذا لم تُحفظ أعلى نتيجة، قد يكون المتصفح في وضع التصفّح الخاص.</div>
+    </div>
+  </div>
+<script>
+(function(){
+  const NUL = { getItem(){return null}, setItem(){}, removeItem(){} };
+  let storage = NUL;
+  try { const t = "__t"+Date.now(); localStorage.setItem(t,"1"); localStorage.removeItem(t); storage = localStorage; } catch(e) {}
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const bestEl = document.getElementById("best");
+  const overlay = document.getElementById("overlay");
+  const overlayBtn = document.getElementById("overlayBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const stateMsg = document.getElementById("stateMsg");
+
+  const GRID=24; const TILE=canvas.width/GRID;
+  let snake, dir, nextDir, food, score, over, lastTime, acc, stepMs;
+
+  function reset(){
+    snake=[{x:8,y:12},{x:7,y:12},{x:6,y:12}];
+    dir={x:1,y:0}; nextDir={x:1,y:0};
+    placeFood();
+    score=0; scoreEl.textContent=score;
+    stepMs=1000/6; acc=0; over=false;
+    const best=parseInt(storage.getItem("snake-best")||"0",10);
+    bestEl.textContent=best;
+    overlay.hidden=true;
+  }
+  function placeFood(){
+    while(true){
+      const x=Math.floor(Math.random()*GRID), y=Math.floor(Math.random()*GRID);
+      if(!snake.some(s=>s.x===x&&s.y===y)){ food={x,y}; return; }
+    }
+  }
+  function setDir(nx,ny){ if(nx===-dir.x&&ny===-dir.y)return; nextDir={x:nx,y:ny}; }
+  addEventListener("keydown",(e)=>{
+    const k=e.key.toLowerCase();
+    if(k==="arrowup"||k==="w") setDir(0,-1);
+    else if(k==="arrowdown"||k==="s") setDir(0,1);
+    else if(k==="arrowleft"||k==="a") setDir(-1,0);
+    else if(k==="arrowright"||k==="d") setDir(1,0);
+    else if(k==="enter"&&over) reset();
+    else if(k===" "){ /* pause not implemented here to keep minimal */ }
+  });
+  restartBtn.addEventListener("click", reset);
+  overlayBtn.addEventListener("click", reset);
+
+  function step(){
+    dir=nextDir;
+    const head={x:(snake[0].x+dir.x+GRID)%GRID,y:(snake[0].y+dir.y+GRID)%GRID};
+    if(snake.some(s=>s.x===head.x&&s.y===head.y)){ gameOver(); return; }
+    snake.unshift(head);
+    if(head.x===food.x&&head.y===food.y){ score++; scoreEl.textContent=score; placeFood(); stepMs=Math.max(35, stepMs*0.97); }
+    else snake.pop();
+  }
+  function gameOver(){
+    over=true;
+    const best=parseInt(storage.getItem("snake-best")||"0",10);
+    if(score>best){ storage.setItem("snake-best",String(score)); bestEl.textContent=score; }
+    stateMsg.innerHTML=`نتيجتك: ${score} — <span class="danger">Enter للإعادة</span>`;
+    overlay.hidden=false;
+  }
+  function draw(){
+    ctx.fillStyle="#0b0e1a"; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.globalAlpha=0.12; ctx.strokeStyle="#8aa"; ctx.beginPath();
+    for(let i=1;i<GRID;i++){const p=i*TILE+0.5; ctx.moveTo(p,0);ctx.lineTo(p,canvas.height);ctx.moveTo(0,p);ctx.lineTo(canvas.width,p);} ctx.stroke(); ctx.globalAlpha=1;
+    // food
+    ctx.fillStyle="#9f6cff"; ctx.fillRect(food.x*TILE+4, food.y*TILE+4, TILE-8, TILE-8);
+    // snake
+    for(let i=0;i<snake.length;i++){ const s=snake[i]; ctx.fillStyle=i? "#58a6ff":"#6cf"; ctx.fillRect(s.x*TILE+2, s.y*TILE+2, TILE-4, TILE-4); }
+  }
+  let last=performance.now();
+  function loop(ts){
+    const dt=ts-last; last=ts;
+    if(!over){ acc+=dt; while(acc>=stepMs){ step(); acc-=stepMs; if(over) break;} }
+    draw(); requestAnimationFrame(loop);
+  }
+  reset(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
